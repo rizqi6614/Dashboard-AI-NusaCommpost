@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NusaCompost - Smart Waste to Compost IoT Dashboard</title>
+  <!-- Google Fonts & FontAwesome Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- TensorFlow.js Library for Web AI Smart Controller -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+  <!-- MQTT.js Library (Stable MQTT 3.1.1 / WebSocket) -->
+  <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- jsPDF & AutoTable for PDF Export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+  <!-- KaTeX for Beautiful Math Formula Rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <!-- MOBILE TOP NAVBAR FOR SMALL SCREENS / HP -->
+  <header class="mobile-navbar">
+    <div class="mobile-brand">
+      <div class="brand-icon">
+        <i class="fa-solid fa-seedling"></i>
+      </div>
+      <div class="mobile-brand-text">
+        <h2>NUSACOMPOST</h2>
+        <p>IoT AI DASHBOARD</p>
+      </div>
+    </div>
+    <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu">
+      <i class="fa-solid fa-bars"></i>
+    </button>
+  </header>
+
+  <!-- SIDEBAR OVERLAY BACKDROP FOR MOBILE -->
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <!-- SIDEBAR NAVIGATION -->
+  <aside class="sidebar" id="sidebarNav">
+    <div>
+      <div class="brand">
+        <div class="brand-icon">
+          <i class="fa-solid fa-seedling"></i>
+        </div>
+        <div class="brand-text">
+          <h2>NUSACOMPOST</h2>
+          <p>IoT AI WASTE TO COMPOST</p>
+        </div>
+        <button class="mobile-close-btn" id="mobileCloseBtn" aria-label="Close Menu">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <nav class="nav-menu">
+        <a href="#" class="nav-item active" data-view="view-dashboard">
+          <i class="fa-solid fa-chart-pie"></i>
+          <span>Dashboard Real-Time</span>
+        </a>
+        <a href="#" class="nav-item" data-view="view-aktuator">
+          <i class="fa-solid fa-toggle-on"></i>
+          <span>Kontrol Aktuator</span>
+        </a>
+        <a href="#" class="nav-item" data-view="view-ai">
+          <i class="fa-solid fa-brain"></i>
+          <span>AI Engine & TinyML</span>
+        </a>
+        <a href="#" class="nav-item" data-view="view-analisis">
+          <i class="fa-solid fa-microscope"></i>
+          <span>Analisis Kualitas</span>
+        </a>
+        <a href="#" class="nav-item" data-view="view-log">
+          <i class="fa-solid fa-database"></i>
+          <span>Data Logging & Export</span>
+        </a>
+        <a href="#" class="nav-item" data-view="view-pengaturan">
+          <i class="fa-solid fa-sliders"></i>
+          <span>Pengaturan MQTT</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="device-badge">
+        <div class="title">IDENTITAS ALAT</div>
+        <div class="val">
+          <i class="fa-solid fa-microchip"></i> SN: <span id="displaySN">12345678</span>
+        </div>
+        <div class="sub-val" id="brokerStatusText">
+          <i class="fa-solid fa-circle-dot"></i> Shiftr.io MQTT
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT AREA -->
+  <main class="main-content">
+
+    <!-- TOP HEADER -->
+    <header class="top-header">
+      <div class="header-title">
+        <h1>NusaCompost Telemetry & AI Autonomous Control Panel</h1>
+        <p>Sistem Pengolahan Sampah Organik Menjadi Kompos Otomatis Berbasis IoT & Smart Web AI / TinyML</p>
+      </div>
+
+      <div class="header-actions">
+        <!-- AI AUTONOMOUS MODE TOGGLE BADGE -->
+        <div id="aiModeBadge" class="ai-pill-badge active"
+          title="AI Otomatis Mengendalikan Penggilingan & Bio-Aktivator">
+          <i class="fa-solid fa-brain"></i>
+          <span>AI AUTONOMOUS: ON</span>
+        </div>
+
+        <div id="connectionStatus" class="status-pill offline" onclick="connectMQTT()"
+          title="Klik untuk menghubungkan ulang ke MQTT Broker" style="cursor: pointer;">
+          <div class="pulse-dot"></div>
+          <span id="connText">MQTT DISCONNECTED</span>
+        </div>
+
+        <div class="time-display" id="clockDisplay">00:00:00</div>
+
+        <button class="btn-sim" id="openSimBtn">
+          <i class="fa-solid fa-gamepad"></i> Test Simulator
+        </button>
+      </div>
+    </header>
+
+    <!-- ALERT BANNER FOR CRITICAL NOTIFICATIONS -->
+    <div id="alertBanner" class="alert-banner hidden">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <span id="alertBannerText">PERINGATAN: Sampah Pengolahan PENUH! AI Web sedang mengendalikan penggilingan.</span>
+    </div>
+
+    <!-- VIEW 1: DASHBOARD UTAMA REAL-TIME -->
+    <div id="view-dashboard" class="content-view active-view">
+
+      <!-- HERO METRICS CARDS -->
+      <section class="system-metrics">
+        <!-- STATUS SAMPAH -->
+        <div class="metric-card" id="cardSampah">
+          <div class="metric-icon icon-cyan">
+            <i class="fa-solid fa-dumpster"></i>
+          </div>
+          <div class="metric-info">
+            <div class="label">Status Sampah</div>
+            <div class="val" id="valStatusSampah">KURANG</div>
+            <div class="sub-text">Jarak Sensor: <span id="valJarak">0.0</span> cm</div>
+          </div>
+        </div>
+
+        <!-- SUHU KOMPOS -->
+        <div class="metric-card">
+          <div class="metric-icon icon-amber">
+            <i class="fa-solid fa-temperature-half"></i>
+          </div>
+          <div class="metric-info">
+            <div class="label">Suhu Kompos (DHT11)</div>
+            <div class="val" id="valSuhu">0.0 °C</div>
+            <div class="sub-text">Ideal: 30°C - 45°C</div>
+          </div>
+        </div>
+
+        <!-- KELEMBABAN KOMPOS -->
+        <div class="metric-card">
+          <div class="metric-icon icon-blue">
+            <i class="fa-solid fa-droplet"></i>
+          </div>
+          <div class="metric-info">
+            <div class="label">Kelembaban Kompos</div>
+            <div class="val" id="valKelembaban">0.0 %</div>
+            <div class="sub-text">Ideal: 40% - 70%</div>
+          </div>
+        </div>
+
+        <!-- KUALITAS UDAIR / GAS MQ2 -->
+        <div class="metric-card">
+          <div class="metric-icon icon-purple">
+            <i class="fa-solid fa-wind"></i>
+          </div>
+          <div class="metric-info">
+            <div class="label">Gas & Bau (MQ2)</div>
+            <div class="val" id="valMQ2">0 ADC</div>
+            <div class="sub-text">Amonia & Metana</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RESULT & PROCESS PIPELINE SECTION -->
+      <div class="pipeline-row">
+        <!-- MUTU / KUALITAS AKHIR KOMPOS VIA AI TINYML MODEL -->
+        <div class="quality-badge-card">
+          <div class="quality-header">
+            <h3><i class="fa-solid fa-brain"></i> Prediksi Klasifikasi AI (TinyML)</h3>
+            <span class="fuzzy-tag ai-tag">Neural Network Model</span>
+          </div>
+          <div class="quality-display">
+            <div class="quality-badge badge-sedang" id="qualityBadge">SEDANG</div>
+            <div class="quality-desc" id="qualityDesc">
+              Model AI memprediksi kondisi pra-kompos stabil. Tingkat Kepercayaan AI (Confidence): <strong
+                id="aiConfidence">94.8%</strong>.
+            </div>
+          </div>
+          <div class="quality-indicators">
+            <div class="ind-item"><span class="dot green"></span> Baik (Akurasi Tinggi)</div>
+            <div class="ind-item"><span class="dot yellow"></span> Sedang (Fermentasi)</div>
+            <div class="ind-item"><span class="dot red"></span> Buruk (Anomali Sensor)</div>
+          </div>
+        </div>
+
+        <!-- PROCESS STATUS STEPS -->
+        <div class="process-status-card">
+          <div class="section-header">
+            <h2><i class="fa-solid fa-gears" style="color: var(--accent-neon-green)"></i> Status Siklus Pengolahan
+              Nusacompost</h2>
+            <span
+              style="font-size: 11px; color: var(--accent-neon-green); background: rgba(52, 211, 153, 0.15); padding: 4px 10px; border-radius: 8px;">
+              <i class="fa-solid fa-robot"></i> Controlled by Web AI
+            </span>
+          </div>
+          <div class="steps-container">
+            <div class="step-box" id="stepGiling1">
+              <div class="step-icon"><i class="fa-solid fa-dharmachakra"></i></div>
+              <div class="step-info">
+                <h4>1. Penggilingan 1 (PB1)</h4>
+                <p id="statusGiling1">Standby (60 Detik)</p>
+              </div>
+            </div>
+
+            <div class="step-box" id="stepPompa">
+              <div class="step-icon"><i class="fa-solid fa-fill-drip"></i></div>
+              <div class="step-info">
+                <h4>2. Bio-Aktivator (PB2)</h4>
+                <p id="statusPompa">Standby (10 Detik)</p>
+              </div>
+            </div>
+
+            <div class="step-box" id="stepGiling2">
+              <div class="step-icon"><i class="fa-solid fa-rotate"></i></div>
+              <div class="step-info">
+                <h4>3. Penggilingan 2</h4>
+                <p id="statusGiling2">Standby (60 Detik)</p>
+              </div>
+            </div>
+
+            <div class="step-box" id="stepHeater">
+              <div class="step-icon"><i class="fa-solid fa-fire-flame-curved"></i></div>
+              <div class="step-info">
+                <h4>4. Pemanasan / Heater</h4>
+                <p id="statusHeater">Standby (35 Detik)</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CONTROL & REALTIME CHARTS -->
+      <div class="bottom-grid">
+        <!-- KONTROL AKTUATOR QUICK ACCESS -->
+        <div class="aktuator-card">
+          <div class="section-header">
+            <h2><i class="fa-solid fa-sliders" style="color: var(--accent-cyan)"></i> Remote Control & AI Override</h2>
+            <button class="btn-ai-toggle" id="btnToggleAIMode" onclick="toggleAIMode()">
+              <i class="fa-solid fa-robot"></i> <span id="textAIMode">AI AUTONOMOUS: ON</span>
+            </button>
+          </div>
+          <div class="control-grid">
+            <div class="control-item is-off" id="cardControlGiling">
+              <div class="control-info">
+                <i class="fa-solid fa-dharmachakra icon" id="iconGiling"></i>
+                <div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <strong>Relay Penggiling</strong>
+                    <span class="active-badge badge-off" id="badgeGiling"><i class="fa-solid fa-circle-stop"></i>
+                      STATUS: MATI (OFF)</span>
+                  </div>
+                  <span>Motor Pencacah Sampah (Pin 26)</span>
+                </div>
+              </div>
+              <button class="btn-toggle btn-toggle-off" id="btnToggleGiling" onclick="toggleAktuator('relay_giling')">
+                <span class="toggle-pill" id="pillGiling"><span class="pill-dot"></span><span
+                    class="pill-text">OFF</span></span>
+                <i class="fa-solid fa-power-off"></i>
+                <span id="textGiling">NYALAKAN ALAT</span>
+              </button>
+            </div>
+
+            <div class="control-item is-off" id="cardControlPompa">
+              <div class="control-info">
+                <i class="fa-solid fa-pump-soap icon" id="iconPompa"></i>
+                <div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <strong>Relay Pompa Liquid</strong>
+                    <span class="active-badge badge-off" id="badgePompa"><i class="fa-solid fa-circle-stop"></i> STATUS:
+                      MATI (OFF)</span>
+                  </div>
+                  <span>Kocor Bio-Aktivator (Pin 25)</span>
+                </div>
+              </div>
+              <button class="btn-toggle btn-toggle-off" id="btnTogglePompa" onclick="toggleAktuator('relay_pompa')">
+                <span class="toggle-pill" id="pillPompa"><span class="pill-dot"></span><span
+                    class="pill-text">OFF</span></span>
+                <i class="fa-solid fa-power-off"></i>
+                <span id="textPompa">NYALAKAN ALAT</span>
+              </button>
+            </div>
+
+            <div class="control-item is-off" id="cardControlLED">
+              <div class="control-info">
+                <i class="fa-solid fa-lightbulb icon" id="iconLED"></i>
+                <div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <strong>LED Pemanas / Indikator</strong>
+                    <span class="active-badge badge-off" id="badgeLED"><i class="fa-solid fa-circle-stop"></i> STATUS:
+                      MATI (OFF)</span>
+                  </div>
+                  <span>Elemen Lampu LED (Pin 32)</span>
+                </div>
+              </div>
+              <button class="btn-toggle btn-toggle-off" id="btnToggleLED" onclick="toggleAktuator('led')">
+                <span class="toggle-pill" id="pillLED"><span class="pill-dot"></span><span
+                    class="pill-text">OFF</span></span>
+                <i class="fa-solid fa-power-off"></i>
+                <span id="textLED">NYALAKAN ALAT</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- GRAFIK TREND TELEMETRI -->
+        <div class="chart-card">
+          <div class="section-header">
+            <h2><i class="fa-solid fa-chart-line" style="color: var(--accent-neon-green)"></i> Real-time Telemetry Graph
+            </h2>
+          </div>
+          <div style="height: 230px; position: relative;">
+            <canvas id="telemetryChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- VIEW 2: KONTROL AKTUATOR LENGKAP -->
+    <div id="view-aktuator" class="content-view">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-toggle-on" style="color: var(--accent-cyan)"></i> Panel Kontrol & Manual Override
+          Aktuator</h2>
+      </div>
+      <div class="view-panel grid-2col">
+        <div class="info-card">
+          <h3><i class="fa-solid fa-terminal"></i> Status Pin Relay & Elemen Output</h3>
+          <div class="pin-status-list">
+            <div class="pin-row">
+              <span>Relay Penggiling (Pin 26):</span>
+              <strong id="pinStateGiling" class="status-off">LOW (OFF)</strong>
+            </div>
+            <div class="pin-row">
+              <span>Relay Pompa Liquid (Pin 25):</span>
+              <strong id="pinStatePompa" class="status-off">LOW (OFF)</strong>
+            </div>
+            <div class="pin-row">
+              <span>LED Pemanas/Online (Pin 32):</span>
+              <strong id="pinStateLED" class="status-off">LOW (OFF)</strong>
+            </div>
+            <div class="pin-row">
+              <span>Buzzer Alarm (Pin 15):</span>
+              <strong id="pinStateBuzzer" class="status-off">STANDBY</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-card ai-guide-card">
+          <div class="card-title-badge">
+            <h3><i class="fa-solid fa-robot"></i> Deskripsi Pengoperasian AI Web Controller</h3>
+            <span class="badge-tag"><i class="fa-solid fa-microchip"></i> Smart Autonomous Engine</span>
+          </div>
+
+          <p class="desc-text-styled">
+            Sistem pengolahan sampah kini didukung oleh <strong>Web AI Autonomous Engine</strong>. Apabila fitur ini
+            diaktifkan, AI Web akan memantau telemetri sensor secara <em>real-time</em> dan secara cerdas memicu siklus
+            pencacahan 60 detik serta pengocoran bio-aktivator secara otomatis.
+          </p>
+
+          <div class="ai-feature-grid">
+            <div class="ai-feature-box">
+              <div class="ai-feature-icon icon-green">
+                <i class="fa-solid fa-brain"></i>
+              </div>
+              <div class="ai-feature-content">
+                <h4>AI Decision Maker</h4>
+                <p>Memulai pencacahan otomatis jika <strong>Jarak Sampah &le; 15 cm</strong> &amp; parameter kualitas
+                  pra-kompos siap diolah.</p>
+              </div>
+            </div>
+
+            <div class="ai-feature-box">
+              <div class="ai-feature-icon icon-amber">
+                <i class="fa-solid fa-sliders"></i>
+              </div>
+              <div class="ai-feature-content">
+                <h4>Manual Override</h4>
+                <p>Anda dapat menonaktifkan mode AI kapan saja untuk mengambil alih kendali aktuator secara manual
+                  melalui dashboard.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: AI ENGINE & TINYML (NEW FITUR KARYA ILMIAH) -->
+    <div id="view-ai" class="content-view">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-brain" style="color: var(--accent-neon-green)"></i> Artificial Neural Network (TinyML)
+          Model & Decision Engine</h2>
+      </div>
+      <div class="view-panel grid-2col">
+        <div class="info-card">
+          <h3><i class="fa-solid fa-network-wired"></i> Arsitektur Neural Network (TensorFlow.js)</h3>
+          <p class="desc-text" style="margin-bottom: 12px;">
+            Model kecerdasan buatan ringan (TinyML) yang menerima 3 fitur masukan fisik sensor secara real-time untuk
+            melakukan klasifikasi non-linear baku mutu kompos.
+          </p>
+          <ul class="guide-list">
+            <li><strong>Input Layer (3 Neurons):</strong> Suhu (°C), Kelembaban (%), Gas MQ2 (ADC)</li>
+            <li><strong>Hidden Layer 1 (8 Neurons):</strong> Dense Layer (Activation: ReLU)</li>
+            <li><strong>Hidden Layer 2 (4 Neurons):</strong> Dense Layer (Activation: ReLU)</li>
+            <li><strong>Output Layer (3 Neurons):</strong> Softmax Probability Classification (BAIK, SEDANG, BURUK)</li>
+          </ul>
+        </div>
+
+        <div class="info-card">
+          <h3><i class="fa-solid fa-sliders"></i> AI Decision Rules & Control Action</h3>
+          <div class="pin-status-list">
+            <div class="pin-row">
+              <span>Auto-Grinding Trigger:</span>
+              <strong class="status-on">Sampah &le; 15cm &amp; AI Pred = BAIK/SEDANG</strong>
+            </div>
+            <div class="pin-row">
+              <span>Auto-Bio-Activator Dosing:</span>
+              <strong class="status-on">Kelembaban &lt; 40% (Kocor 10 Detik)</strong>
+            </div>
+            <div class="pin-row">
+              <span>Auto-Heating Thermal:</span>
+              <strong class="status-on">Suhu &lt; 30°C (Nyalakan Heater 35s)</strong>
+            </div>
+            <div class="pin-row">
+              <span>Tingkat Kepastian AI:</span>
+              <strong id="valAiProbability" class="status-on">94.8% Confidence</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 4: ANALISIS KUALITAS KOMPOS -->
+    <div id="view-analisis" class="content-view">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-microscope" style="color: var(--accent-amber)"></i> Parameter Karya Ilmiah & Evaluasi
+          Model AI / Fuzzy</h2>
+      </div>
+      <div class="view-panel">
+        <div class="table-responsive">
+          <table class="scientific-table">
+            <thead>
+              <tr>
+                <th>Parameter Sensor</th>
+                <th>Rentang Ideal (Skor +2)</th>
+                <th>Rentang Sedang (Skor +1)</th>
+                <th>Rentang Kritis (Skor -1)</th>
+                <th>Nilai Terdeteksi Sekarang</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Suhu Kompos (DHT11)</strong></td>
+                <td>30.0 °C – 45.0 °C</td>
+                <td>25 – 29.9 °C / 45.1 – 55 °C</td>
+                <td>&lt; 25 °C atau &gt; 55 °C</td>
+                <td><strong id="tblSuhu">0 °C</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Kelembaban (DHT11)</strong></td>
+                <td>40.0 % – 70.0 %</td>
+                <td>30 – 39.9 % / 70.1 – 80 %</td>
+                <td>&lt; 30 % atau &gt; 80 %</td>
+                <td><strong id="tblKelembaban">0 %</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Gas & Bau (MQ2 ADC)</strong></td>
+                <td>&lt; 1500 ADC</td>
+                <td>1500 – 2500 ADC</td>
+                <td>&gt; 2500 ADC</td>
+                <td><strong id="tblMQ2">0 ADC</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="fuzzy-summary-box">
+          <div class="math-card-header">
+            <h4><i class="fa-solid fa-square-root-variable" style="color: var(--accent-neon-green)"></i> Formula
+              Matematika Feedforward Artificial Neural Network (TinyML):</h4>
+            <span class="math-tag"><i class="fa-solid fa-microchip"></i> Math Model</span>
+          </div>
+          <div class="math-display-container">
+            <div id="katexFormula" class="katex-rendered">
+              $$\hat{y} = \text{Softmax}\left(W_3 \cdot \text{ReLU}\left(W_2 \cdot \text{ReLU}\left(W_1 \cdot X +
+              b_1\right) + b_2\right) + b_3\right)$$
+            </div>
+          </div>
+          <div class="score-breakdown">
+            <div><i class="fa-solid fa-chart-line" style="color: var(--accent-cyan)"></i> Hasil Prediksi Model AI:
+              <strong id="valTotalScore">BAIK (Confidence: 95%)</strong>
+            </div>
+            <div><i class="fa-solid fa-shield-halved" style="color: var(--accent-amber)"></i> Status Mutu Akhir: <strong
+                id="valClassResult" class="text-amber">BURUK</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 5: DATA LOGGING & EXPORT PDF/CSV -->
+    <div id="view-log" class="content-view">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-database" style="color: var(--accent-neon-green)"></i> Logging Data Real-Time & Ekspor
+          Jurnal Ilmiah</h2>
+      </div>
+
+      <div class="view-panel">
+        <div class="export-bar">
+          <div class="filter-group">
+            <i class="fa-solid fa-list-check"></i> Total Log Tersimpan: <strong id="logCount">0</strong> data
+          </div>
+          <div class="btn-export-group">
+            <button class="btn-export csv" onclick="exportToCSV()">
+              <i class="fa-solid fa-file-csv"></i> Download CSV (Excel)
+            </button>
+            <button class="btn-export pdf" onclick="exportToPDF()">
+              <i class="fa-solid fa-file-pdf"></i> Download PDF (Jurnal)
+            </button>
+          </div>
+        </div>
+
+        <div class="table-responsive" style="max-height: 450px;">
+          <table class="data-table" id="telemetryLogTable">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Waktu</th>
+                <th>Jarak (cm)</th>
+                <th>Status Sampah</th>
+                <th>Suhu (°C)</th>
+                <th>Kelembaban (%)</th>
+                <th>MQ2 (ADC)</th>
+                <th>Kualitas Kompos (AI)</th>
+              </tr>
+            </thead>
+            <tbody id="logTableBody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 6: PENGATURAN MQTT BROKER -->
+    <div id="view-pengaturan" class="content-view">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-sliders" style="color: var(--accent-cyan)"></i> Konfigurasi Broker MQTT & Serial
+          Number</h2>
+      </div>
+      <div class="view-panel">
+        <form id="settingsForm" style="max-width: 650px;">
+          <div class="sim-group">
+            <label>Broker MQTT Server URL:</label>
+            <input type="text" id="cfgBrokerUrl" class="input-text" value="wss://rizqielektronik.cloud.shiftr.io:443">
+          </div>
+          <div class="sim-group">
+            <label>MQTT Username:</label>
+            <input type="text" id="cfgUsername" class="input-text" value="rizqielektronik">
+          </div>
+          <div class="sim-group">
+            <label>MQTT Key / Password:</label>
+            <input type="password" id="cfgPassword" class="input-text" value="hQvO5CDNAK6iuC2p">
+          </div>
+          <div class="sim-group">
+            <label>Serial Number Perangkat ESP32:</label>
+            <input type="text" id="cfgSN" class="input-text" value="12345678">
+          </div>
+          <button type="submit" class="btn-apply">Simpan & Hubungkan Ulang Broker</button>
+        </form>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- MODAL TESTING SIMULATOR -->
+  <div class="modal-overlay" id="simModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-gamepad"></i> Hardware Telemetry Simulator</h3>
+        <button class="btn-close" id="closeSimBtn">&times;</button>
+      </div>
+
+      <div class="sim-group">
+        <label>Sensor Jarak Ultrasonik (cm): <span id="simValJarak">25.0 cm</span></label>
+        <input type="range" id="simRangeJarak" min="2" max="30" value="25" step="0.5">
+      </div>
+
+      <div class="sim-group">
+        <label>Suhu Kompos (°C): <span id="simValSuhu">25.4 °C</span></label>
+        <input type="range" id="simRangeSuhu" min="15" max="60" value="25.4" step="0.1">
+      </div>
+
+      <div class="sim-group">
+        <label>Kelembaban Kompos (%): <span id="simValHumid">55.0 %</span></label>
+        <input type="range" id="simRangeHumid" min="10" max="95" value="55" step="0.5">
+      </div>
+
+      <div class="sim-group">
+        <label>Sensor Gas MQ2 (ADC): <span id="simValMQ2">1100 ADC</span></label>
+        <input type="range" id="simRangeMQ2" min="200" max="4000" value="1100" step="50">
+      </div>
+
+      <div class="sim-group">
+        <label>Simulasi Siklus Tombol Hardware:</label>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn-sim" style="flex: 1;" onclick="simulasiPB1()">Tekan PB1 (Giling)</button>
+          <button class="btn-sim" style="flex: 1;" onclick="simulasiPB2()">Tekan PB2 (Kompos)</button>
+        </div>
+        <button class="btn-apply" id="applySimBtn" style="margin-top: 12px; width: 100%;">Terapkan Simulasi
+          Sensor</button>
+      </div>
+
+      <!-- TOAST NOTIFICATION CONTAINER FOR REAL-TIME FEEDBACK -->
+      <div id="toastContainer" class="toast-container"></div>
+
+      <!-- Custom JavaScript -->
+      <script src="app.js"></script>
+</body>
+
+</html>
